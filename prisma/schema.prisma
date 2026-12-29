@@ -1,0 +1,276 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  googleId      String?  @unique
+  appleId       String?  @unique
+  email         String?  @unique
+  emailVerified Boolean  @default(false)
+  phone         String?  @unique
+  phoneVerified Boolean  @default(false)
+  passwordHash  String?
+  name          String
+  authProvider  String   @default("email") // email | phone | apple | google
+  isVerified    Boolean  @default(false)
+  avatarUrl     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  preferences UserPreference?
+  searches    SearchHistory[]
+  saved       SavedAnswer[]
+  bookmarks   BookmarkedTopic[]
+  sessions     UserSession[]
+  otps         OtpChallenge[]
+  ragDocuments RagDocument[]
+  ragMessages  RagChatMessage[]
+}
+
+model UserSession {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  rememberMe Boolean   @default(true)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model OtpChallenge {
+  id          String    @id @default(cuid())
+  userId      String?
+  target      String    // normalized email or E.164 phone
+  channel     String    // email | phone
+  purpose     String    // signup | login | reset_password | verify
+  codeHash    String
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([target, channel, purpose, createdAt])
+}
+
+model UserPreference {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  defaultMode        String   @default("detailed") // short | detailed | expert
+  readingLevel       String   @default("simple")   // simple | advanced
+  theme              String   @default("system")   // system | light | dark
+  favoriteCategories String   @default("[]")       // JSON array of category IDs
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SearchHistory {
+  id             String   @id @default(cuid())
+  userId         String?
+  query          String
+  category       String
+  answerMode     String
+  complexity     String
+  sourcesCount   Int
+  providersUsed  String   // JSON array of provider names
+  summarySnippet String
+  createdAt      DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+model SavedAnswer {
+  id           String   @id @default(cuid())
+  userId       String?
+  shareSlug    String?  @unique
+  query        String
+  category     String
+  answerMode   String
+  complexity   String
+  answerJson   String   // Full structured response + citations JSON
+  sourcesCount Int
+  createdAt    DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model BookmarkedTopic {
+  id          String   @id @default(cuid())
+  userId      String
+  topic       String
+  category    String
+  description String?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topic])
+  @@index([userId, createdAt])
+}
+
+model CachedQuery {
+  id           String   @id @default(cuid())
+  cacheKey     String   @unique
+  query        String
+  category     String
+  answerMode   String
+  complexity   String
+  responseJson String
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+model SourceRecord {
+  id               String   @id @default(cuid())
+  url              String   @unique
+  domain           String
+  title            String
+  provider         String
+  credibilityScore Int
+  publishedAt      String?
+  lastFetchedAt    DateTime @default(now())
+
+  @@index([domain])
+}
+
+model ApiUsageMetric {
+  id           String   @id @default(cuid())
+  provider     String
+  success      Boolean
+  latencyMs    Int
+  errorMessage String?
+  createdAt    DateTime @default(now())
+
+  @@index([provider, createdAt])
+}
+
+model RagDocument {
+  id             String   @id @default(cuid())
+  userId         String?
+  scope          String   @default("private") // private | public | web_cache
+  title          String
+  filename       String?
+  mimeType       String?
+  sourceType     String   @default("txt") // pdf | docx | txt | research_paper | web_api
+  sourceUrl      String?
+  domain         String?
+  checksumSha256 String
+  fileSizeBytes  Int      @default(0)
+  pageCount      Int      @default(1)
+  chunkCount     Int      @default(0)
+  status         String   @default("ready") // ready | error
+  isSanitized    Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user   User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chunks RagChunk[]
+
+  @@index([userId, scope, createdAt])
+  @@index([checksumSha256])
+  @@index([sourceUrl])
+}
+
+model RagChunk {
+  id             String   @id @default(cuid())
+  documentId     String
+  chunkIndex     Int
+  pageNumber     Int?
+  sectionTitle   String?
+  content        String
+  tokenCount     Int
+  embeddingModel String
+  embeddingDim   Int
+  embeddingJson  String   // L2-normalized dense float vector JSON array
+  keywordsJson   String   // JSON map of normalized term -> frequency for BM25
+  createdAt      DateTime @default(now())
+
+  document RagDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, chunkIndex])
+}
+
+model RagChatMessage {
+  id            String   @id @default(cuid())
+  userId        String?
+  threadId      String
+  role          String   // user | assistant
+  content       String
+  citationsJson String   @default("[]")
+  createdAt     DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model KnowledgeGraphNode {
+  id                   String   @id @default(cuid())
+  slug                 String   @unique
+  label                String
+  domain               String   @default("General Knowledge")
+  nodeType             String   @default("concept") // root | concept | person | place | event | date | mechanism | domain_bridge
+  confidence           Float    @default(0.85)
+  epistemicStatus      String   @default("verified_fact") // verified_fact | inferred_connection | hypothetical_debate
+  temporalTag          String?
+  subtitle             String
+  definition           String
+  explanation          String
+  examplesJson         String   @default("[]")
+  sourcesJson          String   @default("[]")
+  ragSnippetsJson      String   @default("[]")
+  childrenJson         String   @default("[]")
+  metadataJson         String   @default("{}")
+  lastExploredByUserId String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  outgoingEdges KnowledgeGraphEdge[] @relation("EdgeFromNode")
+  incomingEdges KnowledgeGraphEdge[] @relation("EdgeToNode")
+
+  @@index([label])
+  @@index([domain])
+  @@index([lastExploredByUserId, updatedAt])
+}
+
+model KnowledgeGraphEdge {
+  id              String   @id @default(cuid())
+  fromNodeId      String
+  toNodeId        String
+  relationType    String   @default("related_to")
+  confidence      Float    @default(0.85)
+  epistemicStatus String   @default("verified_fact")
+  evidenceText    String?
+  sourceUrl       String?
+  sourceTitle     String?
+  weight          Float    @default(1.0)
+  createdAt       DateTime @default(now())
+
+  fromNode KnowledgeGraphNode @relation("EdgeFromNode", fields: [fromNodeId], references: [id], onDelete: Cascade)
+  toNode   KnowledgeGraphNode @relation("EdgeToNode", fields: [toNodeId], references: [id], onDelete: Cascade)
+
+  @@unique([fromNodeId, toNodeId])
+  @@index([fromNodeId])
+  @@index([toNodeId])
+}
