@@ -6,10 +6,10 @@ import {
   getGoogleCallbackUrl,
   isGoogleOAuthConfigured,
 } from "@/lib/auth/google";
+import { getPublicOrigin } from "@/lib/origin";
 
 export async function GET(req: NextRequest) {
-  const origin =
-    process.env.NEXT_PUBLIC_APP_URL?.trim() || req.nextUrl.origin;
+  const origin = getPublicOrigin(req);
   const fromParam = req.nextUrl.searchParams.get("from");
   const returnPath = fromParam === "signup" ? "/signup" : "/login";
 

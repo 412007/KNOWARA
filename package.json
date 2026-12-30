@@ -7,6 +7,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "start:render": "npx prisma db push --skip-generate && next start -H 0.0.0.0",
+    "postinstall": "prisma generate",
     "lint": "next lint",
     "db:push": "prisma db push",
     "db:generate": "prisma generate",

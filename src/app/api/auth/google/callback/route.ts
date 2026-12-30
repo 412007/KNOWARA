@@ -8,10 +8,10 @@ import {
   upsertGoogleUser,
   verifyGoogleIdentityToken,
 } from "@/lib/auth/google";
+import { getPublicOrigin } from "@/lib/origin";
 
 export async function GET(req: NextRequest) {
-  const origin =
-    process.env.NEXT_PUBLIC_APP_URL?.trim() || req.nextUrl.origin;
+  const origin = getPublicOrigin(req);
 
   const cookieStore = await cookies();
   const returnPath =

@@ -7,10 +7,10 @@ import {
   verifyAppleIdentityToken,
 } from "@/lib/auth/apple";
 import { prisma } from "@/lib/db";
+import { getPublicOrigin } from "@/lib/origin";
 
 export async function POST(req: NextRequest) {
-  const origin =
-    process.env.NEXT_PUBLIC_APP_URL?.trim() || req.nextUrl.origin;
+  const origin = getPublicOrigin(req);
   const loginUrl = new URL("/login", origin);
 
   if (!isAppleOAuthConfigured()) {

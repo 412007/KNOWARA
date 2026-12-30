@@ -4,10 +4,23 @@ function getAllowedOrigins(req: NextRequest): Set<string> {
   const origins = new Set<string>();
   origins.add(req.nextUrl.origin);
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (appUrl) {
+  const forwardedHost = req.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  if (forwardedHost) {
+    const forwardedProto =
+      req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+    origins.add(`${forwardedProto}://${forwardedHost}`);
+  }
+
+  for (const candidate of [
+    process.env.NEXT_PUBLIC_APP_URL?.trim(),
+    process.env.RENDER_EXTERNAL_URL?.trim(),
+  ]) {
+    if (!candidate) continue;
     try {
-      origins.add(new URL(appUrl).origin);
+      origins.add(new URL(candidate).origin);
     } catch {
       // ignore invalid URL
     }
