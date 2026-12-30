@@ -5,13 +5,14 @@ import {
   buildAppleAuthorizeUrl,
   isAppleOAuthConfigured,
 } from "@/lib/auth/apple";
-import { getPublicOrigin } from "@/lib/origin";
+import { getBackendOrigin, getFrontendOrigin } from "@/lib/origin";
 
 export async function GET(req: NextRequest) {
-  const origin = getPublicOrigin(req);
+  const backendOrigin = getBackendOrigin(req);
+  const frontendOrigin = getFrontendOrigin(req);
 
   if (!isAppleOAuthConfigured()) {
-    const loginUrl = new URL("/login", origin);
+    const loginUrl = new URL("/login", frontendOrigin);
     loginUrl.searchParams.set("apple", "not_configured");
     return NextResponse.redirect(loginUrl);
   }
@@ -35,7 +36,7 @@ export async function GET(req: NextRequest) {
     maxAge: 600,
   });
 
-  const redirectUri = `${origin.replace(/\/+$/, "")}/api/auth/apple/callback`;
+  const redirectUri = `${backendOrigin.replace(/\/+$/, "")}/api/auth/apple/callback`;
   const url = buildAppleAuthorizeUrl({ redirectUri, state, nonce });
   return NextResponse.redirect(url);
 }

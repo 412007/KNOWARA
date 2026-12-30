@@ -11,15 +11,34 @@ export default async function SharedAnswerPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const record = await prisma.savedAnswer.findUnique({
-    where: { shareSlug: slug },
-  });
+  const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "");
 
-  if (!record) {
-    notFound();
+  let data: SearchResponsePayload | null = null;
+  if (apiBase) {
+    try {
+      const res = await fetch(
+        `${apiBase}/api/share/${encodeURIComponent(slug)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const json = (await res.json()) as { payload?: SearchResponsePayload };
+        data = json.payload ?? null;
+      }
+    } catch {
+      data = null;
+    }
+  } else {
+    const record = await prisma.savedAnswer.findUnique({
+      where: { shareSlug: slug },
+    });
+    if (record) {
+      data = JSON.parse(record.answerJson) as SearchResponsePayload;
+    }
   }
 
-  const data = JSON.parse(record.answerJson) as SearchResponsePayload;
+  if (!data) {
+    notFound();
+  }
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 space-y-6">

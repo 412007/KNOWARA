@@ -7,11 +7,12 @@ import {
   verifyAppleIdentityToken,
 } from "@/lib/auth/apple";
 import { prisma } from "@/lib/db";
-import { getPublicOrigin } from "@/lib/origin";
+import { getBackendOrigin, getFrontendOrigin } from "@/lib/origin";
 
 export async function POST(req: NextRequest) {
-  const origin = getPublicOrigin(req);
-  const loginUrl = new URL("/login", origin);
+  const backendOrigin = getBackendOrigin(req);
+  const frontendOrigin = getFrontendOrigin(req);
+  const loginUrl = new URL("/login", frontendOrigin);
 
   if (!isAppleOAuthConfigured()) {
     loginUrl.searchParams.set("apple", "not_configured");
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.redirect(loginUrl, 303);
     }
 
-    const redirectUri = `${origin.replace(/\/+$/, "")}/api/auth/apple/callback`;
+    const redirectUri = `${backendOrigin.replace(/\/+$/, "")}/api/auth/apple/callback`;
     let idToken = formIdToken;
     if (code && !idToken) {
       const tokens = await exchangeAppleCode(code, redirectUri);
@@ -127,7 +128,7 @@ export async function POST(req: NextRequest) {
     }
 
     await issueUserSession(user, true);
-    return NextResponse.redirect(new URL("/profile", origin), 303);
+    return NextResponse.redirect(new URL("/profile", frontendOrigin), 303);
   } catch (err) {
     console.error("[Knowora /api/auth/apple/callback error]", err);
     loginUrl.searchParams.set("apple", "verification_failed");

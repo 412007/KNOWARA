@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { issueUserSession } from "@/lib/auth";
+import { getAuthCookieOptions, issueUserSession } from "@/lib/auth";
 import {
   exchangeGoogleCode,
   getGoogleCallbackUrl,
@@ -8,10 +8,11 @@ import {
   upsertGoogleUser,
   verifyGoogleIdentityToken,
 } from "@/lib/auth/google";
-import { getPublicOrigin } from "@/lib/origin";
+import { getBackendOrigin, getFrontendOrigin } from "@/lib/origin";
 
 export async function GET(req: NextRequest) {
-  const origin = getPublicOrigin(req);
+  const backendOrigin = getBackendOrigin(req);
+  const frontendOrigin = getFrontendOrigin(req);
 
   const cookieStore = await cookies();
   const returnPath =
@@ -22,13 +23,14 @@ export async function GET(req: NextRequest) {
   const expectedNonce = cookieStore.get("knowora_oauth_nonce")?.value;
 
   const clearOAuthCookies = () => {
-    cookieStore.delete("knowora_oauth_state");
-    cookieStore.delete("knowora_oauth_nonce");
-    cookieStore.delete("knowora_google_return");
+    const expired = getAuthCookieOptions(0);
+    cookieStore.set("knowora_oauth_state", "", expired);
+    cookieStore.set("knowora_oauth_nonce", "", expired);
+    cookieStore.set("knowora_google_return", "", expired);
   };
 
   const failRedirect = (reason: string) => {
-    const errUrl = new URL(returnPath, origin);
+    const errUrl = new URL(returnPath, frontendOrigin);
     errUrl.searchParams.set("google", reason);
     return NextResponse.redirect(errUrl);
   };
@@ -56,7 +58,7 @@ export async function GET(req: NextRequest) {
     return failRedirect("state_mismatch");
   }
 
-  const callbackUrl = getGoogleCallbackUrl(origin);
+  const callbackUrl = getGoogleCallbackUrl(backendOrigin);
 
   try {
     const tokenData = await exchangeGoogleCode(code, callbackUrl);
@@ -75,7 +77,7 @@ export async function GET(req: NextRequest) {
     }
 
     await issueUserSession(outcome.user, true);
-    return NextResponse.redirect(new URL("/profile", origin));
+    return NextResponse.redirect(new URL("/profile", frontendOrigin));
   } catch (err) {
     console.error("[Knowora Google OAuth callback error]", err);
     const msg = err instanceof Error ? err.message : "";

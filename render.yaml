@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: knowora
+    name: knowora-backend
     runtime: node
     plan: free
     buildCommand: npm install --include=dev && npx prisma generate && npm run build
@@ -13,11 +13,17 @@ services:
         generateValue: true
       - key: DATABASE_URL
         value: "file:./dev.db"
+      - key: CROSS_SITE_COOKIES
+        value: "true"
       - key: NEXT_PUBLIC_API_BASE_URL
         value: ""
       - key: GEMINI_MODEL
         value: "gemini-2.5-flash"
+      - key: GEMINI_EMBEDDING_MODEL
+        value: "text-embedding-004"
       - key: OPENAI_MODEL
         value: "gpt-4o-mini"
+      - key: OPENAI_EMBEDDING_MODEL
+        value: "text-embedding-3-small"
       - key: ANTHROPIC_MODEL
         value: "claude-3-5-haiku-latest"

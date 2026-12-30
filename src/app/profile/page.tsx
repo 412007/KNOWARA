@@ -241,10 +241,10 @@ function ProfileInner() {
               <p>
                 <strong>Google OAuth is not configured yet.</strong> Add{" "}
                 <code>GOOGLE_CLIENT_ID</code> and{" "}
-                <code>GOOGLE_CLIENT_SECRET</code> to your <code>.env</code> file
-                (redirect URI:{" "}
-                <code>http://localhost:3000/api/auth/google/callback</code>) and
-                restart the server.
+                <code>GOOGLE_CLIENT_SECRET</code> to your backend environment
+                variables (redirect URI:{" "}
+                <code>{apiUrl("/api/auth/google/callback")}</code>) and restart
+                the backend service.
               </p>
             ) : (
               <p>Google Sign-In could not complete ({oauthStatus}). Please try again.</p>

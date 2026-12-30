@@ -6,6 +6,25 @@ import { prisma } from "./db";
 
 const SESSION_COOKIE = "knowora_session";
 
+export function useCrossSiteCookies(): boolean {
+  if (process.env.CROSS_SITE_COOKIES?.trim() === "true") return true;
+  if (process.env.NODE_ENV !== "production") return false;
+  return Boolean(
+    process.env.FRONTEND_URL?.trim() || process.env.ALLOWED_ORIGINS?.trim()
+  );
+}
+
+export function getAuthCookieOptions(maxAgeSeconds?: number) {
+  const crossSite = useCrossSiteCookies();
+  return {
+    httpOnly: true,
+    sameSite: (crossSite ? "none" : "lax") as "none" | "lax",
+    secure: process.env.NODE_ENV === "production" || crossSite,
+    path: "/",
+    ...(typeof maxAgeSeconds === "number" ? { maxAge: maxAgeSeconds } : {}),
+  };
+}
+
 function getSecretKey(): Uint8Array {
   const secret =
     process.env.AUTH_SECRET ||
@@ -72,13 +91,11 @@ export async function verifySessionToken(
 
 export async function setSessionCookie(token: string, rememberMe = true) {
   const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    ...(rememberMe ? { maxAge: 60 * 60 * 24 * 30 } : {}),
-  });
+  cookieStore.set(
+    SESSION_COOKIE,
+    token,
+    getAuthCookieOptions(rememberMe ? 60 * 60 * 24 * 30 : undefined)
+  );
 }
 
 /**
@@ -125,7 +142,7 @@ export async function issueUserSession(
 
 export async function clearSessionCookie() {
   const cookieStore = await cookies();
-  cookieStore.delete(SESSION_COOKIE);
+  cookieStore.set(SESSION_COOKIE, "", getAuthCookieOptions(0));
 }
 
 export async function revokeCurrentSession() {

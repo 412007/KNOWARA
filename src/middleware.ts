@@ -1,8 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
 
-function getAllowedOrigins(req: NextRequest): Set<string> {
-  const origins = new Set<string>();
-  origins.add(req.nextUrl.origin);
+interface AllowedOriginsConfig {
+  exact: Set<string>;
+  patterns: RegExp[];
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function addOriginPattern(cfg: AllowedOriginsConfig, raw: string) {
+  const cleaned = raw.trim().replace(/\/+$/, "");
+  if (!cleaned) return;
+
+  if (cleaned.includes("*")) {
+    const regexStr =
+      "^" +
+      cleaned
+        .split("*")
+        .map((segment) => escapeRegex(segment))
+        .join("[a-zA-Z0-9.-]+") +
+      "$";
+    try {
+      cfg.patterns.push(new RegExp(regexStr, "i"));
+    } catch {
+      // ignore invalid pattern
+    }
+    return;
+  }
+
+  try {
+    cfg.exact.add(new URL(cleaned).origin);
+  } catch {
+    cfg.exact.add(cleaned);
+  }
+}
+
+function getAllowedOrigins(req: NextRequest): AllowedOriginsConfig {
+  const cfg: AllowedOriginsConfig = {
+    exact: new Set<string>(),
+    patterns: [],
+  };
+  cfg.exact.add(req.nextUrl.origin);
 
   const forwardedHost = req.headers
     .get("x-forwarded-host")
@@ -11,30 +50,37 @@ function getAllowedOrigins(req: NextRequest): Set<string> {
   if (forwardedHost) {
     const forwardedProto =
       req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
-    origins.add(`${forwardedProto}://${forwardedHost}`);
+    cfg.exact.add(`${forwardedProto}://${forwardedHost}`);
   }
 
   for (const candidate of [
-    process.env.NEXT_PUBLIC_APP_URL?.trim(),
-    process.env.RENDER_EXTERNAL_URL?.trim(),
+    process.env.FRONTEND_URL,
+    process.env.NEXT_PUBLIC_APP_URL,
+    process.env.BACKEND_URL,
+    process.env.RENDER_EXTERNAL_URL,
   ]) {
-    if (!candidate) continue;
-    try {
-      origins.add(new URL(candidate).origin);
-    } catch {
-      // ignore invalid URL
+    if (candidate?.trim()) {
+      addOriginPattern(cfg, candidate);
     }
   }
 
   const rawCors = process.env.ALLOWED_ORIGINS?.trim();
   if (rawCors) {
     for (const part of rawCors.split(",")) {
-      const cleaned = part.trim().replace(/\/+$/, "");
-      if (cleaned) origins.add(cleaned);
+      addOriginPattern(cfg, part);
     }
   }
 
-  return origins;
+  return cfg;
+}
+
+function isOriginAllowed(
+  origin: string | null,
+  cfg: AllowedOriginsConfig
+): boolean {
+  if (!origin) return false;
+  if (cfg.exact.has(origin)) return true;
+  return cfg.patterns.some((rx) => rx.test(origin));
 }
 
 function applySecurityHeaders(res: NextResponse) {
@@ -66,7 +112,7 @@ export function middleware(req: NextRequest) {
 
   const origin = req.headers.get("origin");
   const allowedOrigins = getAllowedOrigins(req);
-  const originAllowed = Boolean(origin && allowedOrigins.has(origin));
+  const originAllowed = isOriginAllowed(origin, allowedOrigins);
 
   if (req.method === "OPTIONS") {
     if (origin && !originAllowed) {
